@@ -7,7 +7,7 @@ React Native and Expo. The player runs forward continuously, changes
 lanes to avoid obstacles, jumps over low barriers, slides under overhead
 barriers, collects coins, and tries to beat their personal best.
 
-**Platforms:** Android and iOS\
+**Platforms:** Android for MVP 1.0; iOS planned as a follow-up\
 **Orientation:** Portrait\
 **Rendering:** React Native Skia with pseudo-3D perspective\
 **Gameplay:** Offline-first\
@@ -18,6 +18,26 @@ authorized.
 > This document describes the project flow and the known implementation.
 > Where behavior is described conceptually, it is not intended to
 > replace verification against the current source code.
+
+### Confirmed launch direction
+
+DashQuest is planned as an **Android-first MVP 1.0**. Android is the
+first launch target; iOS follows after the Android MVP is stable and
+accepted. The confirmed product direction is:
+
+- Guest play only; no mandatory account or sign-in.
+- Offline-first core gameplay.
+- Local-only progress storage in MVP 1.0.
+- Optional, player-initiated **rewarded advertisements only**; no ad SDK
+  is selected or integrated yet.
+- No in-app purchases, subscriptions, Season Pass, cloud save, shared
+  Android/iOS identity, achievements, leaderboards, missions, cosmetics,
+  or power-ups in MVP 1.0.
+
+See [MVP_LAUNCH_PLAN.md](docs/MVP_LAUNCH_PLAN.md) for the full scope,
+feature-status labels, rewarded-ad requirements, and roadmap sequence.
+That document records product intent; it does not authorize any feature
+or phase. Phase 4 remains **NOT AUTHORIZED**.
 
 ------------------------------------------------------------------------
 
@@ -107,7 +127,8 @@ Known Home screen functionality includes:
 
 The current project has an in-app Home screen flow. Do not assume that
 future screens such as Settings, Shop, Missions, or Leaderboards are
-already implemented.
+already implemented. MVP 1.0 does not include a Shop, in-app purchases,
+achievements, leaderboards, or missions.
 
 When the player taps **Play**, the app initializes a fresh game session.
 
@@ -514,7 +535,12 @@ stateDiagram-v2
   -----------------------------------------------------------------------
 
 The existence of a lifecycle state does not necessarily mean a
-user-facing pause button is implemented.
+user-facing pause button is implemented. The current source contains
+pause/resume helpers but does not wire them to a player control. The
+`AppState` listener resets smoothed frame timing when the app leaves the
+foreground; it does not pause gameplay. Background/resume behavior
+therefore remains a verification and implementation item, not a
+completed feature.
 
 ------------------------------------------------------------------------
 
@@ -826,6 +852,8 @@ Verify:
 -   Home navigation.
 -   Persistence after relaunch.
 -   Multiple consecutive sessions.
+-   Guest launch without an account or sign-in gate.
+-   Full core gameplay with network disabled.
 -   Background/foreground lifecycle behavior.
 
 ### 20.6 Performance testing
@@ -838,7 +866,9 @@ performance result.
 
 ## 21. Build and deployment flow
 
-DashQuest uses different build types for different purposes.
+DashQuest uses different build types for different purposes. MVP 1.0
+targets Android first; the iOS commands are documented for later use but
+are not part of the initial Android launch.
 
   -----------------------------------------------------------------------
   Build type                          Purpose
@@ -897,16 +927,32 @@ mark it complete until the required evidence is available.
 
 ## 23. Future project flow and scope
 
-Future features should be documented and prioritized only after the
-current phase is accepted. Possible product directions may include
-additional environments, character customization, missions,
-achievements, power-ups, sound/music settings, or leaderboards. These
-are ideas, not claims about existing functionality or approved
-commitments.
+Future work follows the confirmed product sequence below. This sequence
+is planning, not authorization; each feature still requires explicit
+approval under the phase workflow.
 
-Any feature that requires online services must preserve the
+1.  MVP 1.0 — Android launch.
+2.  MVP 1.x — Android improvements.
+3.  iOS launch.
+4.  Shared identity and platform services.
+5.  Cloud save and account linking.
+6.  Achievements, leaderboards, missions, cosmetics, power-ups, and
+    additional monetization, only after separate approval.
+
+MVP 1.0 is guest-only, offline-first, and local-only. Its only planned
+monetization is optional, player-initiated rewarded advertising. There
+are no in-app purchases, subscriptions, Season Pass, cloud save, shared
+identity, or mandatory accounts in MVP 1.0. No ad SDK has been selected
+or integrated.
+
+Pause/resume, sound/music controls, onboarding, settings, and robust
+background lifecycle handling are not implemented in the current source.
+They are not claims about existing functionality and are not authorized
+merely because they appear in this document.
+
+Any future feature that requires online services must preserve the
 offline-first core gameplay experience unless the user explicitly
-approves a change.
+approves a change. Phase 4 remains **NOT AUTHORIZED**.
 
 ------------------------------------------------------------------------
 
@@ -932,5 +978,8 @@ acceptance → Explicit approval for the next phase.**
 
 The immediate development priority is to finish Phase 3 verification,
 especially real coin collection, natural collision, persistence,
-repeated sessions, and standalone preview-build testing. Phase 4 must
-not begin until the user approves it.
+repeated sessions, and standalone preview-build testing. After that,
+the confirmed product target is an Android-first MVP 1.0 with guest
+play, offline gameplay, local progress, and optional rewarded ads only.
+No implementation is authorized by this plan, and Phase 4 must not begin
+until the user approves it.

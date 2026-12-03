@@ -42,6 +42,19 @@ If another agent's or user's changes overlap the task:
 
 Never use destructive Git operations to clear a conflict.
 
+## Documentation ownership
+
+Use the existing document for its purpose instead of duplicating content:
+
+- [MVP_LAUNCH_PLAN.md](MVP_LAUNCH_PLAN.md) — confirmed launch scope, monetization rules, feature status, and product sequence.
+- [DECISIONS.md](DECISIONS.md) — confirmed product/architecture decisions.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — current implementation and planned boundaries.
+- [DEVELOPMENT_PHASES.md](DEVELOPMENT_PHASES.md) — phase governance and acceptance.
+- [CURRENT_STATUS.md](CURRENT_STATUS.md) — live evidence and handoff.
+- [TESTING.md](TESTING.md) — commands and result rules.
+
+Update the owning document and link to it rather than copying the same policy into several files. Product direction never authorizes implementation.
+
 ## Handoff
 
 Every agent handoff includes:

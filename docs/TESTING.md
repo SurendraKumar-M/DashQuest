@@ -30,7 +30,7 @@ npx --no-install tsx scripts/verifyPhase2.ts
 npx --no-install tsx scripts/verifyPhase3.ts
 ```
 
-At the time this document was written these commands are **BLOCKED** unless `tsx` is already available in the user's environment. No runner was installed for this documentation task.
+`tsx` is not a declared dependency and is not present in the inspected local `node_modules/.bin`; whether `npx --no-install tsx` resolves depends on the environment. Do not let `npx` download it implicitly. If it does not resolve, treat these commands as **BLOCKED**. No runner was installed for this documentation task.
 
 ## Maestro Android flows
 
@@ -82,6 +82,35 @@ Repeat on iOS when an appropriate device/build environment is available. Record 
 | Local iOS build | `npm run ios` | `expo run:ios`; requires macOS and iOS tooling. |
 
 Maestro flows depending on `__DEV__` controls should use a development client. Measure performance separately in a preview/release build; do not treat development-build FPS as a release baseline. EAS CLI/device/build results have not been verified by this documentation task.
+
+## Rewarded ads (future, when authorized)
+
+No ad implementation exists, so there are currently no ad tests to run. When a rewarded-ad implementation is separately authorized, verification must cover at least:
+
+- ad availability with no network and with no-fill inventory;
+- explicit player disclosure and a working decline path;
+- optionality: the player can start, continue, and complete a game without viewing an ad;
+- reward granted only after provider-confirmed completion;
+- no reward on cancel, failure, interruption, or timeout;
+- no duplicate reward for the same completed view;
+- test ad units used until production units are explicitly approved;
+- consent/privacy/age and Google Play policy requirements;
+- app stability when the ad provider is slow, unavailable, or errors.
+
+Ad evidence must be recorded separately from gameplay verification. A successful ad view does not prove gameplay correctness, and gameplay passing does not prove ad compliance.
+
+## MVP 1.0 acceptance focus
+
+The first release target is Android. Acceptance must cover:
+
+- guest play with no sign-in gate;
+- full core gameplay with network disabled;
+- local persistence across relaunch;
+- optional rewarded ads that can be declined without affecting play;
+- no in-app purchases, subscriptions, cloud save, or shared identity;
+- Android preview/release build tested independently of Metro.
+
+iOS verification is deferred until the iOS launch phase.
 
 ## Result vocabulary
 

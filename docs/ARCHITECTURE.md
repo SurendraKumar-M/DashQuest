@@ -67,11 +67,19 @@ The HUD and home screen use native React Native views/text with testIDs and acce
 
 ### Home and persistence
 
-The home screen is implemented inside `Phase3Game.tsx`. It presents best score, lifetime coins, games played, and Play. `phase3/storage.ts` reads/writes three AsyncStorage keys defined in `phase3/tuning.ts`: `@dashquest/bestScore`, `@dashquest/lifetimeCoins`, and `@dashquest/totalGames`. At game over, the app keeps the maximum best score, adds run coins, increments games played, and guards against duplicate persistence per session. Persisted integer values are checked on load. The current storage helper falls back to defaults if loading fails and suppresses save errors; this behavior is a known reliability limitation, not a guarantee of persistence.
+The home screen is implemented inside `Phase3Game.tsx`. It presents best score, lifetime coins, games played, and Play. `phase3/storage.ts` reads/writes three AsyncStorage keys defined in `phase3/tuning.ts`: `@dashquest/bestScore`, `@dashquest/lifetimeCoins`, and `@dashquest/totalGames`. At game over, the app keeps the maximum best score, adds run coins, increments games played, and guards against duplicate persistence per session. Persisted integer values are checked on load. The current storage helper falls back to defaults if loading fails and suppresses save errors; this behavior is a known reliability limitation, not a guarantee of persistence. MVP 1.0 is local-only and guest-only: there is no account system, cloud sync, or remote storage path.
 
 ### Development controls
 
-`DebugPanel` is mounted only under `__DEV__`. It can control automatic spawning, seed/reset state, spawn obstacles, request a coin or road block, and force game over. These controls are test/development aids, not production gameplay. Maestro flows that require them must run on a development build. Manual coin and road-block requests still enter the normal Phase 3 simulation, collection, and collision systems.
+`DebugPanel` is mounted only under `__DEV__`. It can control automatic spawning, seed/reset state, spawn obstacles, request a coin or road block, and force game over. These controls are test/development aids, not production gameplay. Maestro flows that require them must run on a development build. Manual coin and road-block requests still enter the normal Phase 3 simulation, collection, and collision systems. The `__DEV__` gate must remain; debug controls must not appear in production builds.
+
+### Lifecycle and background behavior
+
+The runtime defines `PAUSED`, and `phase3Simulation.ts` exports pause/resume helpers, but the current UI does not wire them to a player control. The `AppState` listener in `Phase3Game.tsx` only resets smoothed frame timing when the app leaves the active state. It does not pause the simulation. A robust background pause and user-facing pause/resume flow are pending, not implemented.
+
+### Planned monetization boundary (not implemented)
+
+MVP 1.0 is planned to use optional, player-initiated rewarded advertisements only. There is currently no ad SDK, ad UI, consent flow, provider callback, or reward grant in the source or dependencies. When separately authorized, ad integration must remain outside the core simulation path, must not block gameplay, must use provider-confirmed completion, and must handle offline/no-fill/cancellation safely. No ad SDK or dependency should be added without explicit approval.
 
 ## Verification architecture
 

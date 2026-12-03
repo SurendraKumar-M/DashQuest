@@ -12,6 +12,21 @@ Phase status is controlled by explicit user approval. A completed phase does not
 
 Phases 0–2 approval/status follows the current project brief; the source tree contains their implementations. Phase 3 status is not equivalent to acceptance: the latest user-provided Maestro runs for coin collection and natural collision failed, and the updated flows have not yet been rerun.
 
+## MVP 1.0 product roadmap
+
+The confirmed product sequence after Phase 3 is:
+
+1. MVP 1.0 — Android launch.
+2. MVP 1.x — Android improvements.
+3. iOS launch.
+4. Shared identity and platform services.
+5. Cloud save and account linking.
+6. Achievements, leaderboards, missions, cosmetics, power-ups, and additional monetization, only after separate approval.
+
+MVP 1.0 is Android-first, guest-only, offline-first, and local-only. Its only planned monetization is optional, player-initiated rewarded advertising. No ad SDK is selected or integrated.
+
+This roadmap is product planning, not authorization. It does not create a new phase, does not authorize Phase 4, and does not permit implementation work. Each step still requires explicit user approval and the standard phase workflow. See [MVP_LAUNCH_PLAN.md](MVP_LAUNCH_PLAN.md).
+
 ## Phase 3 acceptance requirements
 
 All items remain pending until supported by recorded verification evidence:
