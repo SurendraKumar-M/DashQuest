@@ -1,0 +1,86 @@
+appId: com.dashquest.app
+---
+# Backgrounding an active run must auto-pause on return. Backgrounding a paused
+# run must preserve the pause overlay. Requires a development build for hud-phase.
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "hud-score"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: "phase:RUNNING"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "game-pause-button"
+    timeout: 10000
+# Background while RUNNING.
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "pause-overlay"
+    timeout: 20000
+- assertVisible: "phase:PAUSED"
+- assertVisible:
+    id: "pause-resume-button"
+- assertNotVisible:
+    id: "game-pause-button"
+# The returned run must remain frozen.
+- copyTextFrom:
+    id: "hud-score"
+- evalScript: ${output.backgroundPausedScore = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- waitForAnimationToEnd:
+    timeout: 3000
+- copyTextFrom:
+    id: "hud-score"
+- evalScript: ${output.backgroundPausedScoreAfterWait = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- assertTrue: ${output.backgroundPausedScore === output.backgroundPausedScoreAfterWait}
+- takeScreenshot: .maestro/artifacts/10_background_running_paused
+# Resume, then background while PAUSED.
+- tapOn:
+    id: "pause-resume-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "pause-overlay"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      text: "phase:RUNNING"
+    timeout: 10000
+- tapOn:
+    id: "game-pause-button"
+- extendedWaitUntil:
+    visible:
+      id: "pause-overlay"
+    timeout: 10000
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "pause-overlay"
+    timeout: 20000
+- assertVisible: "phase:PAUSED"
+- assertVisible:
+    id: "pause-resume-button"
+- assertNotVisible:
+    id: "game-pause-button"
+- takeScreenshot: .maestro/artifacts/10_background_paused_preserved
+# The paused run must still resume normally.
+- tapOn:
+    id: "pause-resume-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "pause-overlay"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      text: "phase:RUNNING"
+    timeout: 10000
+- assertVisible:
+    id: "game-pause-button"
+- takeScreenshot: .maestro/artifacts/10_background_resumed

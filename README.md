@@ -124,11 +124,15 @@ Known Home screen functionality includes:
 -   Best score.
 -   Lifetime coins.
 -   Games played.
+-   `SOUND SETTINGS` with independent Background Music and Sound Effects
+    toggles. Preferences are saved locally. No audio assets are currently
+    bundled, so both default to OFF and playback is silent until licensed
+    files are registered.
 
 The current project has an in-app Home screen flow. Do not assume that
-future screens such as Settings, Shop, Missions, or Leaderboards are
-already implemented. MVP 1.0 does not include a Shop, in-app purchases,
-achievements, leaderboards, or missions.
+future screens such as a full Settings screen, Shop, Missions, or
+Leaderboards are already implemented. MVP 1.0 does not include a Shop,
+in-app purchases, achievements, leaderboards, or missions.
 
 When the player taps **Play**, the app initializes a fresh game session.
 
@@ -534,13 +538,14 @@ stateDiagram-v2
                                       persistence are handled
   -----------------------------------------------------------------------
 
-The existence of a lifecycle state does not necessarily mean a
-user-facing pause button is implemented. The current source contains
-pause/resume helpers but does not wire them to a player control. The
-`AppState` listener resets smoothed frame timing when the app leaves the
-foreground; it does not pause gameplay. Background/resume behavior
-therefore remains a verification and implementation item, not a
-completed feature.
+The current source wires `PAUSED` to a top-right HUD pause control and a
+native pause overlay with Resume and Home. Pausing stops simulation
+updates, clears pending swipe input, and preserves the current run. Home
+stops the frame callback; starting again creates a fresh run. When the
+app leaves the active state during a RUNNING game, the AppState listener
+requests a pause before the next simulation step. A run that is already
+paused remains paused. Device and Maestro verification of these flows is
+still pending.
 
 ------------------------------------------------------------------------
 
@@ -731,6 +736,9 @@ flowchart TD
   UI                                  Home, results and player actions
 
   Persistence                         Save and load player statistics
+
+  Audio                               Persisted music/SFX preferences and
+                                      lifecycle-aware playback
   -----------------------------------------------------------------------
 
 ------------------------------------------------------------------------
@@ -810,6 +818,9 @@ Simulation coverage should include:
 -   Wrong-lane coin is not collected.
 -   Road-block collision triggers the expected lifecycle.
 -   No gameplay updates after game over.
+-   Pause freezes simulation and preserves run state.
+-   Resume continues the same run.
+-   Pause is rejected outside `RUNNING`.
 -   Reset clears session pools and values.
 
 ### 20.4 Maestro UI automation
@@ -825,6 +836,8 @@ maestro test .maestro/flows/05_home.yaml
 maestro test .maestro/flows/06_persistence.yaml
 maestro test .maestro/flows/07_coin_collection.yaml
 maestro test .maestro/flows/08_natural_collision.yaml
+maestro test .maestro/flows/09_pause_resume.yaml
+maestro test .maestro/flows/10_background_pause.yaml
 ```
 
 These are commands to execute the flows, not a claim that every flow
@@ -849,12 +862,14 @@ Verify:
 -   Coin count and score accuracy.
 -   Collision and game-over transition.
 -   Restart state reset.
+-   Pause freeze, Resume state preservation, and Home from pause.
+-   Pause unavailable after collision or game over.
 -   Home navigation.
 -   Persistence after relaunch.
 -   Multiple consecutive sessions.
 -   Guest launch without an account or sign-in gate.
 -   Full core gameplay with network disabled.
--   Background/foreground lifecycle behavior.
+-   Backgrounding while running and while paused.
 
 ### 20.6 Performance testing
 
@@ -918,6 +933,13 @@ mark it complete until the required evidence is available.
 -   [ ] Restart clears session state but preserves persistent
     statistics.
 -   [ ] Home displays saved statistics.
+-   [ ] Home shows `SOUND SETTINGS` with independent Background Music and
+    Sound Effects toggles.
+-   [ ] Music and SFX preferences persist across relaunch.
+-   [ ] Music follows Home/RUNNING/PAUSED/GAME_OVER and background states.
+-   [ ] SFX can be disabled independently without affecting gameplay.
+-   [ ] Licensed audio assets are added and playback is verified on a
+    device.
 -   [ ] Preview APK is tested independently of Metro.
 -   [ ] Preview/release performance baseline is measured.
 
@@ -945,10 +967,14 @@ are no in-app purchases, subscriptions, Season Pass, cloud save, shared
 identity, or mandatory accounts in MVP 1.0. No ad SDK has been selected
 or integrated.
 
-Pause/resume, sound/music controls, onboarding, settings, and robust
-background lifecycle handling are not implemented in the current source.
-They are not claims about existing functionality and are not authorized
-merely because they appear in this document.
+Home sound/music controls are implemented in source and their preferences
+persist locally. No licensed audio assets are bundled, so both toggles
+default to OFF and playback stays silent until assets are registered;
+device audio verification is pending. Pause/resume is manually verified,
+while background auto-pause is implemented in source but not fully
+device-verified. Onboarding and a dedicated settings screen are not
+implemented. These are not claims about release readiness and are not
+authorized merely because they appear in this document.
 
 Any future feature that requires online services must preserve the
 offline-first core gameplay experience unless the user explicitly

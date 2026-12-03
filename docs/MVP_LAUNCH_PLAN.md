@@ -52,12 +52,12 @@ Status vocabulary used across the documentation:
 | Guest play with no account | Implemented | The current app has no authentication or sign-in gate. |
 | Offline core gameplay | Implemented | No network dependency is used by the current game path; standalone preview verification is still pending. |
 | Development debug controls | Implemented | `__DEV__`-gated; must not become production UI. |
-| User-facing pause/resume | Pending | Pause/resume helpers exist in simulation code but are not wired to a control. |
-| Sound and music controls | Pending | `expo-audio` is declared but not imported by the current app/source. |
+| User-facing pause/resume | Implemented but not fully verified | HUD pause control, pause overlay, Resume, and frozen-state behavior exist in source; device/Maestro acceptance is pending. |
+| Sound and music controls | Implemented but not fully verified | Home `SOUND SETTINGS` card, independent persisted music/SFX toggles, centralized `expo-audio` service, and lifecycle-aware playback exist in source. No audio assets are installed, so playback is silent and defaults are OFF; device verification is pending. |
 | Onboarding or instructions | Pending | No onboarding/tutorial screen was found in the inspected source. |
-| Background/foreground gameplay pause | Pending | `AppState` resets smoothed frame timing only; it does not establish a gameplay pause. |
+| Background/foreground gameplay pause | Implemented but not fully verified | `AppState` now requests pause before simulation while RUNNING and preserves PAUSED state; device verification is pending. |
 | Rewarded advertisements | Pending | No ad SDK, ad UI, consent flow, or reward grant exists. |
-| Settings screen | Pending | Not implemented. |
+| Dedicated settings screen | Pending | Not implemented. Sound controls currently live on the Home screen; no broader settings screen is authorized. |
 | iOS launch | Deferred | Planned after the Android MVP is stable and accepted. |
 | Accounts, cloud save, shared identity | Deferred | Explicitly outside MVP 1.0. |
 | IAP, subscriptions, Season Pass | Deferred | Explicitly outside MVP 1.0 and current monetization direction. |

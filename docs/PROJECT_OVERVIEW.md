@@ -38,10 +38,10 @@ Status labels used in project documentation:
 | Guest play without accounts | Implemented |
 | Offline core gameplay | Implemented; standalone preview verification pending |
 | Development debug controls | Implemented; `__DEV__`-only |
-| User-facing pause/resume | Pending |
+| User-facing pause/resume | Implemented but not fully verified |
 | Sound and music controls | Pending |
 | Onboarding or instructions | Pending |
-| Background/foreground gameplay pause | Pending |
+| Background/foreground gameplay pause | Implemented but not fully verified |
 | Rewarded advertisements | Pending; no SDK or integration |
 | Settings | Pending |
 | iOS launch | Deferred |

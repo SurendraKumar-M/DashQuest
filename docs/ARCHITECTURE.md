@@ -4,7 +4,7 @@ This document describes the current implementation. Source code is authoritative
 
 ## Entry point and structure
 
-`index.ts` registers `App.tsx` with Expo. `App.tsx` provides `GestureHandlerRootView`, the status bar, and the active `Phase3Game`.
+`index.ts` registers `App.tsx` with Expo. `App.tsx` provides `GestureHandlerRootView`, wraps the app in `SoundSettingsProvider`, and renders the status bar plus the active `Phase3Game`.
 
 | Area | Responsibility |
 |---|---|
@@ -12,15 +12,17 @@ This document describes the current implementation. Source code is authoritative
 | `src/game/phase1/` | Road geometry, swipe input, player runtime/state transitions, and the Phase 1 rendering demo. |
 | `src/game/phase2/` | Obstacle pool/spawning, collision checks, Phase 2 simulation/rendering, and the development debug panel. |
 | `src/game/phase3/` | Integrated game simulation, coins, score, rendering buffers/slots, HUD, home/results UI, and persistence. |
+| `src/audio/` | Sound preference rules, asset registry, playback controller, `expo-audio` adapter/service, AsyncStorage bridge, provider, and Home settings card. |
 | `scripts/verifyPhase2.ts` | Standalone Phase 2 simulation scenarios. |
 | `scripts/verifyPhase3.ts` | Standalone Phase 3 simulation scenarios. |
+| `scripts/verifyAudio.ts` | Standalone sound-preference and playback-controller scenarios. |
 | `.maestro/flows/` | Android end-to-end UI flows. |
 
 Phase 1 and Phase 2 components remain in the source tree, but `App.tsx` currently renders Phase 3 directly.
 
 ## Stack and configuration
 
-Versions below are those declared in the current `package.json`: Expo `~58.1.0`, React Native `0.88.1`, React `19.3.0`, TypeScript `~6.0.3`, Skia `2.14.0`, Reanimated `4.7.1`, Worklets `0.13.0`, Gesture Handler `~3.3.0`, AsyncStorage `2.2.0`, and Expo Audio `~58.0.12`. `zustand` `5.1.0` is also declared. The inspected `src/` and app entry do not currently import Expo Audio or Zustand.
+Versions below are those declared in the current `package.json`: Expo `~58.1.0`, React Native `0.88.1`, React `19.3.0`, TypeScript `~6.0.3`, Skia `2.14.0`, Reanimated `4.7.1`, Worklets `0.13.0`, Gesture Handler `~3.3.0`, AsyncStorage `2.2.0`, and Expo Audio `~58.0.12`. `zustand` `5.1.0` is also declared but is not imported. Expo Audio is imported by `src/audio/`; no audio assets are bundled yet.
 
 `app.json` sets portrait orientation, app identifiers, and Expo plugins. `eas.json` defines internal Android development and preview APK profiles plus a production profile. The root TypeScript configuration extends Expo's base config and enables `strict`.
 
@@ -63,11 +65,13 @@ flowchart TD
 
 The runtime defines `READY`, `RUNNING`, `PAUSED`, `COLLIDED`, and `GAME_OVER`. The frame callback starts a ready runtime. A collision enters `COLLIDED`; after `COLLISION_TO_GAME_OVER_MS` (currently 900 ms), the simulation transitions to `GAME_OVER` and notifies the React Native side.
 
-The HUD and home screen use native React Native views/text with testIDs and accessibility labels. The development phase probe is native text; the in-canvas gameplay/debug graphics are Skia text and are not Android accessibility text. `GameOverOverlay.tsx` is a native animated results overlay with Play Again and Home controls.
+The HUD and home screen use native React Native views/text with testIDs and accessibility labels. The development phase probe is native text; the in-canvas gameplay/debug graphics are Skia text and are not Android accessibility text. `GameOverOverlay.tsx` is a native animated results overlay with Play Again and Home controls. `PauseOverlay.tsx` is a matching native overlay with Resume and Home controls; the top-right pause control is shown only while the run is RUNNING and no overlay is visible.
 
 ### Home and persistence
 
-The home screen is implemented inside `Phase3Game.tsx`. It presents best score, lifetime coins, games played, and Play. `phase3/storage.ts` reads/writes three AsyncStorage keys defined in `phase3/tuning.ts`: `@dashquest/bestScore`, `@dashquest/lifetimeCoins`, and `@dashquest/totalGames`. At game over, the app keeps the maximum best score, adds run coins, increments games played, and guards against duplicate persistence per session. Persisted integer values are checked on load. The current storage helper falls back to defaults if loading fails and suppresses save errors; this behavior is a known reliability limitation, not a guarantee of persistence. MVP 1.0 is local-only and guest-only: there is no account system, cloud sync, or remote storage path.
+The home screen is implemented inside `Phase3Game.tsx`. It presents best score, lifetime coins, games played, the `SOUND SETTINGS` card, and Play. `phase3/storage.ts` reads/writes three AsyncStorage keys defined in `phase3/tuning.ts`: `@dashquest/bestScore`, `@dashquest/lifetimeCoins`, and `@dashquest/totalGames`. At game over, the app keeps the maximum best score, adds run coins, increments games played, and guards against duplicate persistence per session. Persisted integer values are checked on load. The current storage helper falls back to defaults if loading fails and suppresses save errors; this behavior is a known reliability limitation, not a guarantee of persistence. MVP 1.0 is local-only and guest-only: there is no account system, cloud sync, or remote storage path.
+
+Sound preferences use separate keys, `@dashquest/settings/musicEnabled` and `@dashquest/settings/sfxEnabled`. They are loaded once by `SoundSettingsProvider` before the Home toggles become interactive, to avoid a default/loaded flicker, and are saved when toggled. These keys are independent of the three statistics keys.
 
 ### Development controls
 
@@ -75,7 +79,15 @@ The home screen is implemented inside `Phase3Game.tsx`. It presents best score, 
 
 ### Lifecycle and background behavior
 
-The runtime defines `PAUSED`, and `phase3Simulation.ts` exports pause/resume helpers, but the current UI does not wire them to a player control. The `AppState` listener in `Phase3Game.tsx` only resets smoothed frame timing when the app leaves the active state. It does not pause the simulation. A robust background pause and user-facing pause/resume flow are pending, not implemented.
+The runtime defines `PAUSED`, and `phase3Simulation.ts` exports pause/resume helpers that only change the phase. During a RUNNING frame, `Phase3Game.tsx` processes a pause request before simulation, clears pending swipe input, publishes the frozen state, and deactivates the existing frame callback. Resume reactivates the same callback without recreating it; the first frame establishes timing and resume processing precedes the next simulation step. Home also deactivates the callback. The `AppState` listener requests a pause when the app leaves the active state while RUNNING, while a PAUSED run remains paused. This lifecycle is implemented in source; pause and resume have been manually verified, while background auto-pause device verification remains pending.
+
+### Audio
+
+`SoundSettingsProvider` owns the React state and persistence for the two independent preferences. It wraps the app and forwards preference, screen, phase, and `AppState` changes to the singleton `audioService`. `AudioPlaybackController` contains the pure playback decision logic and calls a thin adapter; `scripts/verifyAudio.ts` exercises that controller with mock adapters and storage, so lifecycle rules can be verified without native modules.
+
+The `expo-audio` adapter owns at most one looping music player and one reusable player per registered effect. Music starts only after preferences load and only when the music preference is on, an asset exists, the app is active, and the screen is Home or the run is RUNNING. PAUSED, COLLIDED, GAME_OVER, backgrounding, or disabling the preference pauses it; the controller tracks whether music is already active so resume reuses the same player instead of restarting it. Effects are scheduled from the frame callback through `scheduleOnRN` for coin collection, jump, slide, collision, and game over, plus UI presses; they are dropped when SFX is off, the app is inactive, or no effect asset exists. Active effects are paused when the app backgrounds. Disposal independently attempts to pause and remove each player, and playback or storage failures are logged and contained so gameplay continues.
+
+No music or SFX files are registered in `src/audio/audioAssets.ts`, so availability is false, both preferences default to OFF, and all playback no-ops. `assets/audio/README.md` documents the expected filenames, formats, and licensing requirements. The controls remain functional and persist values while silent; audio is not implemented-but-working until licensed assets are added.
 
 ### Planned monetization boundary (not implemented)
 
@@ -83,4 +95,4 @@ MVP 1.0 is planned to use optional, player-initiated rewarded advertisements onl
 
 ## Verification architecture
 
-The two `scripts/verifyPhase*.ts` files exercise simulation logic without a device. `.maestro/flows/` exercises app UI on Android. The repository currently has no `test` script or declared TypeScript script runner; see [TESTING.md](TESTING.md) for current commands and limitations.
+The `scripts/verifyPhase*.ts` and `scripts/verifyAudio.ts` files exercise simulation and audio-controller logic without a device. `.maestro/flows/` exercises app UI on Android. The repository currently has no `test` script or declared TypeScript script runner; see [TESTING.md](TESTING.md) for current commands and limitations.

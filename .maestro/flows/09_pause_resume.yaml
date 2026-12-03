@@ -1,0 +1,106 @@
+appId: com.dashquest.app
+---
+# Pause/resume/Home lifecycle. Requires a development build for the debug controls.
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "hud-score"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: "phase:RUNNING"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "game-pause-button"
+    timeout: 10000
+- tapOn:
+    id: "game-pause-button"
+- extendedWaitUntil:
+    visible:
+      id: "pause-overlay"
+    timeout: 10000
+- assertVisible:
+    id: "pause-resume-button"
+- assertVisible:
+    id: "pause-home-button"
+- assertVisible: "phase:PAUSED"
+- assertNotVisible:
+    id: "game-pause-button"
+# The paused HUD must not advance while the run is frozen.
+- copyTextFrom:
+    id: "hud-score"
+- evalScript: ${output.pausedScore = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- waitForAnimationToEnd:
+    timeout: 3000
+- copyTextFrom:
+    id: "hud-score"
+- evalScript: ${output.pausedScoreAfterWait = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- assertTrue: ${output.pausedScore === output.pausedScoreAfterWait}
+- takeScreenshot: .maestro/artifacts/09_paused
+# Resume must restore the same run and remove the overlay.
+- tapOn:
+    id: "pause-resume-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "pause-overlay"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      text: "phase:RUNNING"
+    timeout: 10000
+- assertVisible:
+    id: "game-pause-button"
+- copyTextFrom:
+    id: "hud-score"
+- evalScript: ${output.resumedScore = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- assertTrue: ${output.resumedScore >= output.pausedScore}
+- takeScreenshot: .maestro/artifacts/09_resumed
+# Pause again, then leave to Home. Starting again must create a fresh run.
+- tapOn:
+    id: "game-pause-button"
+- extendedWaitUntil:
+    visible:
+      id: "pause-overlay"
+    timeout: 10000
+- tapOn:
+    id: "pause-home-button"
+- extendedWaitUntil:
+    visible:
+      id: "home-play"
+    timeout: 10000
+- assertVisible:
+    id: "home-best"
+- assertNotVisible:
+    id: "pause-overlay"
+- tapOn:
+    id: "home-play"
+- extendedWaitUntil:
+    visible:
+      id: "hud-score"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "game-pause-button"
+    timeout: 10000
+- assertVisible: "phase:RUNNING"
+- takeScreenshot: .maestro/artifacts/09_home_restart
+# GAME_OVER must not expose or accept pause.
+- tapOn:
+    id: "debug-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "debug-force-game-over"
+    timeout: 10000
+- tapOn:
+    id: "debug-force-game-over"
+- extendedWaitUntil:
+    visible:
+      id: "game-over-overlay"
+    timeout: 10000
+- assertNotVisible:
+    id: "game-pause-button"
+- assertNotVisible:
+    id: "pause-overlay"
+- takeScreenshot: .maestro/artifacts/09_game_over_guard

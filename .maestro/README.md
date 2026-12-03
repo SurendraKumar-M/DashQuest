@@ -32,7 +32,8 @@ If using WSL2, install Maestro in WSL and ensure ADB can see the Windows emulato
 - App package: `com.dashquest.app`
 - Debug controls are rendered only in `__DEV__` builds (`DebugPanel` in `Phase3Game.tsx`).
 - Existing testIDs/accessibility labels used by flows:
-  - HUD: `hud-score` (`score:<n>`), `hud-coins` (`coins:<n>`), `hud-distance` (`distance:<n>`), `hud-phase` (`phase:<...>`)
+  - HUD: `hud-score` (`score:<n>`), `hud-coins` (`coins:<n>`), `hud-distance` (`distance:<n>`), `hud-phase` (`phase:<...>`), `game-pause-button` (`pause-game`)
+  - Pause: `pause-overlay`, `pause-title` (`phase:PAUSED`), `pause-resume-button`, `pause-home-button`
   - Game over: `game-over-overlay`, `game-over-score`, `game-over-best`, `game-over-distance`, `game-over-coins`, `game-over-play-again`, `game-over-home`
   - Home: `home-play`, `home-best`, `home-lifetime-coins`, `home-games-played`
   - Debug: `debug-toggle`, `debug-force-game-over`, `debug-spawn-coin`, `debug-spawn-road-block` (dev-only)
@@ -48,6 +49,8 @@ If using WSL2, install Maestro in WSL and ensure ADB can see the Windows emulato
 - `flows/06_persistence.yaml` - persistence smoke checks across relaunch; does not verify value changes or lifetime coin increments.
 - `flows/07_coin_collection.yaml` - manual dev-only coin request followed by normal coin collection/score assertions.
 - `flows/08_natural_collision.yaml` - manual dev-only road-block request followed by normal collision/game-over assertions.
+- `flows/09_pause_resume.yaml` - pause/resume state freeze, Home from pause, clean Home restart, and the GAME_OVER pause guard.
+- `flows/10_background_pause.yaml` - backgrounding while RUNNING auto-pauses, backgrounding while PAUSED preserves the pause, and both resume paths.
 
 ## Running
 
@@ -67,6 +70,7 @@ maestro test --format junit --output .maestro/results .maestro/flows
 ## Notes
 
 - Flows 07 and 08 turn automatic spawning off and reset the debug runtime before issuing their manual request. These updated flows have not yet been verified; see `../docs/CURRENT_STATUS.md`.
+- Flows 09 and 10 are new and have not been executed. Flow 10 uses `pressKey: Home` plus `launchApp` with `stopApp: false` to background and restore the same process.
 - `FORCE GAME OVER` is dev-only and suitable for lifecycle/overlay/restart tests; it does not validate natural collision.
 - Flow 06 checks that persisted-stat labels are present before and after relaunch, but does not compare values or verify a coin increment.
 - Do not add new debug controls to production builds; gate any future controls behind `__DEV__`.

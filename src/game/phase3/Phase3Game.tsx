@@ -19,12 +19,16 @@ import {
   useDerivedValue,
   useFrameCallback,
   useSharedValue,
+  type FrameCallback,
+  type FrameInfo,
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { audioService, playGameSoundEffect, updateGameAudioPhase } from '../../audio/audioService';
+import { SoundSettingsCard } from '../../audio/SoundSettingsCard';
 import { getRoadGeometry, laneCenterAtY } from '../phase1/geometry';
 import { beginSwipe, endSwipe, updateSwipe, usePlayerInput } from '../phase1/input';
 import type { LaneIndex, PlayerState } from '../phase1/types';
@@ -44,11 +48,14 @@ import { spawnCoin } from './coinSystem';
 
 import { CoinSlot } from './CoinSlot';
 import { GameOverOverlay } from './GameOverOverlay';
+import { PauseOverlay } from './PauseOverlay';
 import { createCoinRenderBuffers, syncCoinRenderBuffers } from './coinRenderBuffers';
 import {
   createPhase3Runtime,
   getTotalScore,
+  pausePhase3Run,
   resetPhase3Runtime,
+  resumePhase3Run,
   stepPhase3,
 } from './phase3Simulation';
 import type { Phase3Runtime } from './types';
@@ -163,6 +170,8 @@ export function Phase3Game() {
   const distance = useSharedValue(0);
   const smoothedFrameMs = useSharedValue(16.7);
   const lastHudReportMs = useSharedValue(0);
+  const pauseRequested = useSharedValue(false);
+  const resumeRequested = useSharedValue(false);
 
   const view = useMemo<GameViewState>(
     () => ({
@@ -225,8 +234,10 @@ export function Phase3Game() {
   const [overlayNewBest, setOverlayNewBest] = useState(false);
   const [stats, setStats] = useState<PersistedStats>(DEFAULT_STATS);
   const [homeScreen, setHomeScreen] = useState(false);
+  const [pauseVisible, setPauseVisible] = useState(false);
   const [debugPhase, setDebugPhase] = useState<GamePhase>('READY');
 
+  const frameCallbackRef = useRef<FrameCallback | null>(null);
   const statsRef = useRef<PersistedStats>(DEFAULT_STATS);
   const hudLastUpdateRef = useRef(0);
   const hudLastValuesRef = useRef({ score: -1, coins: -1, distance: -1 });
@@ -252,10 +263,17 @@ export function Phase3Game() {
       if (state !== 'active') {
         // Prevent a giant dt spike when returning from background.
         smoothedFrameMs.value = 16.7;
+
+        // Never let background time advance an active run. The request is
+        // consumed by the frame loop before the next simulation step.
+        if (phase.value === 'RUNNING') {
+          pauseRequested.value = true;
+          frameCallbackRef.current?.setActive(true);
+        }
       }
     });
     return () => sub.remove();
-  }, [smoothedFrameMs]);
+  }, [pauseRequested, phase, smoothedFrameMs]);
 
   const persistRun = useCallback((finalScore: number, runCoins: number, sessionId: number) => {
     if (lastPersistedSessionRef.current === sessionId) {
@@ -332,6 +350,9 @@ export function Phase3Game() {
   const applyRunUiReset = useCallback((newSessionId: number) => {
     sessionIdRef.current = newSessionId;
     gameOverHandledRef.current = -1;
+    pauseRequested.value = false;
+    resumeRequested.value = false;
+    setPauseVisible(false);
     setOverlayVisible(false);
     setOverlayNewBest(false);
     setHudScore(0);
@@ -341,9 +362,10 @@ export function Phase3Game() {
     hudLastUpdateRef.current = 0;
     hudLastValuesRef.current = { score: -1, coins: -1, distance: -1 };
     setHomeScreen(false);
-  }, []);
+  }, [pauseRequested, resumeRequested]);
 
   const requestStartNewRun = useCallback(() => {
+    audioService.playEffect('ui');
     const useFixed = fixedSeedMode.value > 0;
     const seed = useFixed ? nextSeed.value : createRuntimeSeed();
     if (!useFixed) {
@@ -359,13 +381,61 @@ export function Phase3Game() {
     resetRequested.value = true;
     // Apply UI immediately for responsiveness; worklet will reset runtime.
     applyRunUiReset(newSessionId);
+    frameCallbackRef.current?.setActive(true);
   }, [applyRunUiReset, clearInput, debugSeed, fixedSeedMode, nextSeed, nextSessionId, resetRequested, smoothedFrameMs]);
 
   const goHome = useCallback(() => {
+    audioService.playEffect('ui');
+    pauseRequested.value = false;
+    resumeRequested.value = false;
+    setPauseVisible(false);
     setOverlayVisible(false);
     setHomeScreen(true);
     setDebugPhase('READY');
+    // Home has no simulation or animation; stop the frame loop entirely.
+    frameCallbackRef.current?.setActive(false);
+  }, [pauseRequested, resumeRequested]);
+
+  const onPauseConfirmed = useCallback(() => {
+    setPauseVisible(true);
+    setDebugPhase('PAUSED');
+    // Pause the frame loop after the worklet has captured the paused state.
+    frameCallbackRef.current?.setActive(false);
   }, []);
+
+  const onResumeConfirmed = useCallback(() => {
+    setPauseVisible(false);
+    setDebugPhase('RUNNING');
+  }, []);
+
+  const requestPause = useCallback(() => {
+    if (pauseVisible || overlayVisible || debugPhase !== 'RUNNING') {
+      return;
+    }
+    if (phase.value !== 'RUNNING') {
+      return;
+    }
+    audioService.playEffect('ui');
+    pauseRequested.value = true;
+    frameCallbackRef.current?.setActive(true);
+  }, [debugPhase, overlayVisible, pauseRequested, pauseVisible, phase]);
+
+  const requestResume = useCallback(() => {
+    if (!pauseVisible) {
+      return;
+    }
+    audioService.playEffect('ui');
+    smoothedFrameMs.value = 16.7;
+    resumeRequested.value = true;
+    frameCallbackRef.current?.setActive(true);
+  }, [pauseVisible, resumeRequested, smoothedFrameMs]);
+
+  useEffect(() => {
+    audioService.setContext({
+      screen: homeScreen ? 'home' : 'game',
+      phase: debugPhase,
+    });
+  }, [debugPhase, homeScreen]);
 
   const startFromHome = useCallback(() => {
     setHomeScreen(false);
@@ -386,7 +456,7 @@ export function Phase3Game() {
     [systemFontFamily],
   );
 
-  useFrameCallback((frameInfo) => {
+  const handleFrame = useCallback((frameInfo: FrameInfo) => {
     'worklet';
 
     const rawFrameMs = frameInfo.timeSincePreviousFrame;
@@ -396,6 +466,39 @@ export function Phase3Game() {
 
     const frameMs = Math.min(rawFrameMs, MAX_FRAME_MS);
     smoothedFrameMs.value = smoothedFrameMs.value * 0.9 + frameMs * 0.1;
+
+    // Pause commands are processed before any simulation work so a pause
+    // request can never advance gameplay by a frame.
+    if (pauseRequested.value) {
+      pauseRequested.value = false;
+      if (runtime.phase === 'RUNNING') {
+        pausePhase3Run(runtime);
+        input.active.value = false;
+        input.startX.value = 0;
+        input.startY.value = 0;
+        input.triggered.value = false;
+        input.left.value = 0;
+        input.right.value = 0;
+        input.jump.value = 0;
+        input.slide.value = 0;
+        publishGameState(runtime, view);
+        scheduleOnRN(onPauseConfirmed);
+      }
+      return;
+    }
+
+    // The first frame after resume establishes the new timing baseline and
+    // does not simulate, preventing a delta-time jump.
+    if (resumeRequested.value) {
+      resumeRequested.value = false;
+      if (runtime.phase === 'PAUSED') {
+        resumePhase3Run(runtime);
+        smoothedFrameMs.value = 16.7;
+        publishGameState(runtime, view);
+        scheduleOnRN(onResumeConfirmed);
+      }
+      return;
+    }
 
     if (resetRequested.value) {
       const sid = nextSessionId.value || runtime.sessionId + 1;
@@ -417,6 +520,10 @@ export function Phase3Game() {
       notifyChange(coinBuffers);
       obstacleRenderVersion.value += 1;
       coinRenderVersion.value += 1;
+      return;
+    }
+
+    if (runtime.phase === 'PAUSED') {
       return;
     }
 
@@ -505,6 +612,7 @@ export function Phase3Game() {
           runtime.score.distanceTraveled,
           runtime.sessionId,
         );
+        scheduleOnRN(playGameSoundEffect, 'gameOver');
       }
       forceGameOverRequested.value = false;
       return;
@@ -515,7 +623,35 @@ export function Phase3Game() {
       runtime.phase = 'RUNNING';
     }
 
+    const phaseBeforeStep = runtime.phase;
+    const playerStateBeforeStep = runtime.player.state;
     const transitionedToGameOver = stepPhase3(runtime, input, frameMs, autoSpawn.value > 0);
+
+    if (phaseBeforeStep === 'RUNNING') {
+      // Coin effects fire only on the collection frame; the result is not
+      // reset while COLLIDED, so guard against replaying during the transition.
+      if (runtime.coinCollection.collected) {
+        scheduleOnRN(playGameSoundEffect, 'coin');
+      }
+
+      if (runtime.phase === 'RUNNING' && runtime.player.state !== playerStateBeforeStep) {
+        if (runtime.player.state === 'JUMPING') {
+          scheduleOnRN(playGameSoundEffect, 'jump');
+        } else if (runtime.player.state === 'SLIDING') {
+          scheduleOnRN(playGameSoundEffect, 'slide');
+        }
+      }
+
+      if (runtime.phase === 'COLLIDED') {
+        scheduleOnRN(playGameSoundEffect, 'collision');
+        scheduleOnRN(updateGameAudioPhase, 'COLLIDED');
+      }
+    }
+
+    if (transitionedToGameOver) {
+      scheduleOnRN(playGameSoundEffect, 'gameOver');
+      scheduleOnRN(updateGameAudioPhase, 'GAME_OVER');
+    }
 
     publishGameState(runtime, view);
     syncObstacleRenderBuffers(runtime.spawn, obstacleBuffers.value);
@@ -547,21 +683,51 @@ export function Phase3Game() {
         runtime.sessionId,
       );
     }
-  });
+  }, [
+    autoSpawn,
+    coinBuffers,
+    coinRenderVersion,
+    debugDistance,
+    debugLane,
+    debugType,
+    forceGameOverRequested,
+    input,
+    lastHudReportMs,
+    nextSeed,
+    nextSessionId,
+    obstacleBuffers,
+    obstacleRenderVersion,
+    onGameOver,
+    onPauseConfirmed,
+    onResumeConfirmed,
+    pauseRequested,
+    resetRequested,
+    resumeRequested,
+    runtime,
+    smoothedFrameMs,
+    spawnCoinRequested,
+    spawnRequested,
+    spawnRoadBlockRequested,
+    updateHud,
+    view,
+  ]);
+
+  const frameCallback = useFrameCallback(handleFrame);
+  frameCallbackRef.current = frameCallback;
 
   const panGesture = usePanGesture({
     minDistance: 8,
     shouldCancelWhenOutside: false,
     onBegin: (event) => {
       'worklet';
-      if (phase.value === 'GAME_OVER' || phase.value === 'READY') {
+      if (phase.value !== 'RUNNING') {
         return;
       }
       beginSwipe(input, event.x, event.y);
     },
     onUpdate: (event) => {
       'worklet';
-      if (phase.value === 'GAME_OVER' || phase.value === 'READY') {
+      if (phase.value !== 'RUNNING') {
         return;
       }
       updateSwipe(input, event.translationX, event.translationY);
@@ -739,9 +905,16 @@ export function Phase3Game() {
     [coinBuffers, coinRenderVersion, geometry],
   );
 
+  const canPause = !pauseVisible && !overlayVisible && debugPhase === 'RUNNING';
+
   if (homeScreen) {
     return (
-      <View style={styles.homeContainer}>
+      <ScrollView
+        style={styles.homeScroll}
+        contentContainerStyle={styles.homeContent}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
         <Text style={styles.homeTitle}>DASHQUEST</Text>
         <Text style={styles.homeSubtitle}>ENDLESS RUNNER</Text>
 
@@ -768,6 +941,8 @@ export function Phase3Game() {
           </View>
         </View>
 
+        <SoundSettingsCard />
+
         <View style={styles.homePlayButton}>
           <Text
             style={styles.homePlayText}
@@ -778,7 +953,7 @@ export function Phase3Game() {
             PLAY
           </Text>
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -867,6 +1042,22 @@ export function Phase3Game() {
         </View>
       </View>
 
+      {canPause && (
+        <Pressable
+          onPress={requestPause}
+          style={styles.pauseButton}
+          testID="game-pause-button"
+          accessibilityRole="button"
+          accessibilityLabel="pause-game"
+          hitSlop={10}
+        >
+          <View style={styles.pauseIconRow}>
+            <View style={styles.pauseIconBar} />
+            <View style={styles.pauseIconBar} />
+          </View>
+        </Pressable>
+      )}
+
       {__DEV__ && (
         <View style={styles.hudPhaseProbe} pointerEvents="box-none">
           <Text
@@ -879,6 +1070,12 @@ export function Phase3Game() {
           </Text>
         </View>
       )}
+
+      <PauseOverlay
+        visible={pauseVisible}
+        onResume={requestResume}
+        onHome={goHome}
+      />
 
       <GameOverOverlay
         visible={overlayVisible}
@@ -954,6 +1151,7 @@ const styles = StyleSheet.create({
   hudRight: {
     alignItems: 'flex-end',
     gap: 6,
+    marginTop: 54,
   },
   hudPill: {
     backgroundColor: 'rgba(5, 10, 18, 0.6)',
@@ -971,6 +1169,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  pauseButton: {
+    position: 'absolute',
+    top: 44,
+    right: 16,
+    width: 46,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: 'rgba(18, 18, 18, 0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(29, 185, 84, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 30,
+    elevation: 30,
+  },
+  pauseIconRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  pauseIconBar: {
+    width: 5,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#1DB954',
+  },
   hudPhaseProbe: {
     position: 'absolute',
     top: 116,
@@ -985,12 +1208,16 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
   },
-  homeContainer: {
+  homeScroll: {
     flex: 1,
     backgroundColor: '#09101D',
+  },
+  homeContent: {
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 28,
+    paddingVertical: 24,
   },
   homeTitle: {
     color: '#FFD700',
@@ -1004,7 +1231,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 4,
     marginTop: 4,
-    marginBottom: 36,
+    marginBottom: 24,
   },
   homeStatsCard: {
     width: '100%',
@@ -1015,7 +1242,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 215, 0, 0.2)',
     gap: 16,
-    marginBottom: 36,
+    marginBottom: 20,
   },
   homeStat: {
     alignItems: 'center',

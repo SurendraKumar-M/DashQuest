@@ -8,7 +8,7 @@
 - Avoid unnecessary per-frame allocations, array/object copying, and expensive rendering calculations.
 - Reuse the existing fixed-size obstacle/coin pools and render buffers where applicable.
 - Keep derived rendering values in Skia/Reanimated; review memory stability and component lifetimes.
-- Handle background/resume delta-time spikes. The current Phase 3 listener resets its smoothed-frame measurement when the app leaves the active state, and the loop clamps frame deltas; this does not establish that gameplay is paused in the background.
+- Handle background/resume delta-time spikes. Phase 3 now requests a pause before simulation when the app leaves the active state, deactivates the frame callback while paused/Home, and resets timing before resume. Frame deltas are still clamped; device performance and background behavior remain unverified.
 
 The code currently clamps frame deltas with `MAX_FRAME_MS` and displays a smoothed approximate FPS/frame-time debug readout. These are instrumentation/mitigation, not a measured performance result.
 

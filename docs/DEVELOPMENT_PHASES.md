@@ -41,6 +41,11 @@ All items remain pending until supported by recorded verification evidence:
 - [ ] Lifetime-coins persistence.
 - [ ] Total-games-played persistence.
 - [ ] Multiple consecutive sessions.
+- [ ] Pause freezes simulation and preserves score, coins, distance, player, obstacles, and collected coins.
+- [ ] Resume continues the same run without a delta-time jump.
+- [ ] Pause → Home stops gameplay and a new run starts cleanly.
+- [ ] Backgrounding while RUNNING auto-pauses; backgrounding while PAUSED preserves the pause.
+- [ ] Pause is unavailable after collision or game over.
 - [ ] No crashes or duplicate callbacks.
 - [ ] Preview APK testing.
 - [ ] Performance baseline in a preview/release build.
