@@ -9,19 +9,16 @@ export interface AudioAssetRegistry {
   effects: Partial<Record<SoundEffectName, AudioSource>>;
 }
 
-/**
- * Audio assets are intentionally empty right now.
- *
- * Do NOT add remote URLs or unlicensed files. To enable audio, add licensed
- * files under `assets/audio/`, then reference them here with `require(...)`.
- * See `assets/audio/README.md` for the expected structure and licensing note.
- *
- * Keeping this registry empty (instead of pointing at missing files) means the
- * project bundles and runs safely with the sound controls in a silent state.
- */
 export const AUDIO_ASSETS: AudioAssetRegistry = {
   music: null,
-  effects: {},
+  effects: {
+    coin: require('../../assets/audio/sfx/coin-pickup.wav'),
+    jump: require('../../assets/audio/sfx/jump.wav'),
+    slide: require('../../assets/audio/sfx/slide.wav'),
+    collision: require('../../assets/audio/sfx/collision.wav'),
+    gameOver: require('../../assets/audio/sfx/game-over.wav'),
+    ui: require('../../assets/audio/sfx/menu-click.wav'),
+  },
 };
 
 export function getSoundAssetAvailability(

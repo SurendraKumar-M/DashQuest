@@ -27,7 +27,12 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { audioService, playGameSoundEffect, updateGameAudioPhase } from '../../audio/audioService';
+import {
+  audioService,
+  playGameEventSoundEffect,
+  playGameSoundEffect,
+  updateGameAudioPhase,
+} from '../../audio/audioService';
 import { SoundSettingsCard } from '../../audio/SoundSettingsCard';
 import { getRoadGeometry, laneCenterAtY } from '../phase1/geometry';
 import { beginSwipe, endSwipe, updateSwipe, usePlayerInput } from '../phase1/input';
@@ -376,6 +381,8 @@ export function Phase3Game() {
     nextSeed.value = seed;
     nextSessionId.value = newSessionId;
     sessionIdRef.current = newSessionId;
+    audioService.setGameSession(newSessionId);
+    audioService.setContext({ screen: 'game', phase: 'RUNNING' });
     clearInput();
     smoothedFrameMs.value = 16.7;
     resetRequested.value = true;
@@ -431,6 +438,7 @@ export function Phase3Game() {
   }, [pauseVisible, resumeRequested, smoothedFrameMs]);
 
   useEffect(() => {
+    audioService.setGameSession(sessionIdRef.current);
     audioService.setContext({
       screen: homeScreen ? 'home' : 'game',
       phase: debugPhase,
@@ -612,7 +620,7 @@ export function Phase3Game() {
           runtime.score.distanceTraveled,
           runtime.sessionId,
         );
-        scheduleOnRN(playGameSoundEffect, 'gameOver');
+        scheduleOnRN(playGameEventSoundEffect, 'gameOver', runtime.sessionId);
       }
       forceGameOverRequested.value = false;
       return;
@@ -631,26 +639,26 @@ export function Phase3Game() {
       // Coin effects fire only on the collection frame; the result is not
       // reset while COLLIDED, so guard against replaying during the transition.
       if (runtime.coinCollection.collected) {
-        scheduleOnRN(playGameSoundEffect, 'coin');
+        scheduleOnRN(playGameSoundEffect, 'coin', runtime.sessionId);
       }
 
       if (runtime.phase === 'RUNNING' && runtime.player.state !== playerStateBeforeStep) {
         if (runtime.player.state === 'JUMPING') {
-          scheduleOnRN(playGameSoundEffect, 'jump');
+          scheduleOnRN(playGameSoundEffect, 'jump', runtime.sessionId);
         } else if (runtime.player.state === 'SLIDING') {
-          scheduleOnRN(playGameSoundEffect, 'slide');
+          scheduleOnRN(playGameSoundEffect, 'slide', runtime.sessionId);
         }
       }
 
       if (runtime.phase === 'COLLIDED') {
-        scheduleOnRN(playGameSoundEffect, 'collision');
-        scheduleOnRN(updateGameAudioPhase, 'COLLIDED');
+        scheduleOnRN(playGameEventSoundEffect, 'collision', runtime.sessionId);
+        scheduleOnRN(updateGameAudioPhase, 'COLLIDED', runtime.sessionId);
       }
     }
 
     if (transitionedToGameOver) {
-      scheduleOnRN(playGameSoundEffect, 'gameOver');
-      scheduleOnRN(updateGameAudioPhase, 'GAME_OVER');
+      scheduleOnRN(playGameEventSoundEffect, 'gameOver', runtime.sessionId);
+      scheduleOnRN(updateGameAudioPhase, 'GAME_OVER', runtime.sessionId);
     }
 
     publishGameState(runtime, view);

@@ -10,6 +10,13 @@ import {
   type AudioPlaybackAdapter,
 } from './audioPlaybackController';
 import {
+  RealtimeSoundEffectPlayers,
+  type AudioEffectPlaybackStatus,
+  type GameplaySoundEffectName,
+  type ReusableAudioEffectPlayer,
+  type OneShotGameSoundEffect,
+} from './audioEffectPlayback';
+import {
   getDefaultSoundPreferences,
   type AudioPlaybackContext,
   type SoundEffectName,
@@ -24,8 +31,19 @@ const INITIAL_CONTEXT: AudioPlaybackContext = {
 
 class ExpoAudioAdapter implements AudioPlaybackAdapter {
   private musicPlayer: AudioPlayer | null = null;
-  private readonly effectPlayers = new Map<SoundEffectName, AudioPlayer>();
+  private readonly effectPlayers = new RealtimeSoundEffectPlayers(
+    (effect) => this.createEffectPlayer(effect),
+    (effect, error) => {
+      console.warn(`Failed to play the ${effect} sound effect.`, error);
+    },
+  );
   private released = false;
+
+  prepareEffects(): void {
+    if (!this.released) {
+      this.effectPlayers.prepare();
+    }
+  }
 
   playMusic(): void {
     if (this.released) {
@@ -58,15 +76,15 @@ class ExpoAudioAdapter implements AudioPlaybackAdapter {
   }
 
   pauseEffects(): void {
-    for (const player of this.effectPlayers.values()) {
-      if (player.playing) {
-        try {
-          player.pause();
-        } catch (error) {
-          console.warn('Failed to pause a sound effect while backgrounding.', error);
-        }
-      }
-    }
+    this.effectPlayers.pauseAll();
+  }
+
+  cancelGameEffects(): void {
+    this.effectPlayers.cancelGameplayEffects();
+  }
+
+  cancelActiveGameplayEffects(): void {
+    this.effectPlayers.cancelMovementEffects();
   }
 
   playEffect(effect: SoundEffectName): void {
@@ -74,35 +92,53 @@ class ExpoAudioAdapter implements AudioPlaybackAdapter {
       return;
     }
 
-    const source = AUDIO_ASSETS.effects[effect];
-    if (source === null || source === undefined) {
-      return;
-    }
-
-    let player = this.effectPlayers.get(effect);
-    if (player === undefined) {
-      player = createAudioPlayer(source);
-      this.effectPlayers.set(effect, player);
-    }
-
-    void player.seekTo(0).catch((error: unknown) => {
-      console.warn(`Failed to rewind the ${effect} sound effect.`, error);
-    });
-    player.play();
+    this.effectPlayers.play(effect);
   }
 
   releaseAll(): void {
     this.released = true;
+    this.effectPlayers.dispose();
 
     if (this.musicPlayer !== null) {
       this.releasePlayer(this.musicPlayer, 'background music');
     }
     this.musicPlayer = null;
+  }
 
-    for (const player of this.effectPlayers.values()) {
-      this.releasePlayer(player, 'sound effect');
+  private createEffectPlayer(effect: SoundEffectName): ReusableAudioEffectPlayer | null {
+    const source = AUDIO_ASSETS.effects[effect];
+    if (source === null || source === undefined) {
+      return null;
     }
-    this.effectPlayers.clear();
+
+    const player = createAudioPlayer(source, {
+      updateInterval: 100,
+      keepAudioSessionActive: false,
+    });
+
+    return {
+      get isLoaded() {
+        return player.isLoaded;
+      },
+      get playing() {
+        return player.playing;
+      },
+      seekTo: (seconds) => player.seekTo(seconds),
+      play: () => player.play(),
+      pause: () => player.pause(),
+      addPlaybackStatusListener: (listener) =>
+        player.addListener('playbackStatusUpdate', (status) => {
+          const playbackStatus: AudioEffectPlaybackStatus = {
+            isLoaded: status.isLoaded,
+            playing: status.playing,
+            didJustFinish: status.didJustFinish,
+            isBuffering: status.isBuffering,
+            error: status.error,
+          };
+          listener(playbackStatus);
+        }),
+      remove: () => player.remove(),
+    };
   }
 
   private releasePlayer(player: AudioPlayer, description: string): void {
@@ -128,6 +164,7 @@ class AudioService {
   private initialization: Promise<void> | null = null;
   private ready = false;
   private lifecycleId = 0;
+  private gameSessionId: number | null = null;
 
   /** Configure the session once and apply any state received before loading finished. */
   initialize(): Promise<void> {
@@ -153,6 +190,7 @@ class AudioService {
         return;
       }
 
+      this.controller.prepareEffects();
       this.ready = true;
       this.applyState();
     })();
@@ -174,6 +212,14 @@ class AudioService {
     }
   }
 
+  setGameSession(sessionId: number): void {
+    if (this.gameSessionId === sessionId) {
+      return;
+    }
+    this.gameSessionId = sessionId;
+    this.controller.setGameSession(sessionId);
+  }
+
   setAppActive(active: boolean): void {
     if (this.context.appActive === active) {
       return;
@@ -191,6 +237,27 @@ class AudioService {
     this.controller.playEffect(effect);
   }
 
+  playGameplayEffect(effect: GameplaySoundEffectName, sessionId: number): void {
+    if (!this.ready) {
+      return;
+    }
+    this.controller.playGameplayEffect(effect, sessionId);
+  }
+
+  playGameEventEffect(effect: OneShotGameSoundEffect, sessionId: number): void {
+    if (!this.ready) {
+      return;
+    }
+    this.controller.playGameEventEffect(effect, sessionId);
+  }
+
+  updateGameAudioPhase(phase: 'COLLIDED' | 'GAME_OVER', sessionId: number): void {
+    if (!this.ready) {
+      return;
+    }
+    this.controller.updateGameAudioPhase(phase, sessionId);
+  }
+
   dispose(): void {
     this.lifecycleId += 1;
     this.controller.dispose();
@@ -198,6 +265,7 @@ class AudioService {
     // before the persisted preferences finish loading.
     this.preferences = getDefaultSoundPreferences(this.availability);
     this.context = { ...INITIAL_CONTEXT };
+    this.gameSessionId = null;
     // Recreate so a Fast Refresh remount can initialize a clean session.
     this.controller = this.createController();
     this.initialization = null;
@@ -222,11 +290,25 @@ class AudioService {
 export const audioService = new AudioService();
 
 /** Stable RN-thread entry point for sound effects scheduled from worklets. */
-export function playGameSoundEffect(effect: SoundEffectName): void {
-  audioService.playEffect(effect);
+export function playGameSoundEffect(
+  effect: GameplaySoundEffectName,
+  sessionId: number,
+): void {
+  audioService.playGameplayEffect(effect, sessionId);
+}
+
+/** Session guard for terminal game events that may cross the RN scheduling boundary. */
+export function playGameEventSoundEffect(
+  effect: OneShotGameSoundEffect,
+  sessionId: number,
+): void {
+  audioService.playGameEventEffect(effect, sessionId);
 }
 
 /** Immediate phase update for collisions before the throttled HUD state lands. */
-export function updateGameAudioPhase(phase: 'COLLIDED' | 'GAME_OVER'): void {
-  audioService.setContext({ screen: 'game', phase });
+export function updateGameAudioPhase(
+  phase: 'COLLIDED' | 'GAME_OVER',
+  sessionId: number,
+): void {
+  audioService.updateGameAudioPhase(phase, sessionId);
 }
